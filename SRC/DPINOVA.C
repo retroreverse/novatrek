@@ -19,47 +19,47 @@ BTVFILE *ship_file;                 /* DPINOVA1.DAT                          */
 BTVFILE *cargo_file;                /* DPINOVA2.DAT                          */
 BTVFILE *bank_file;                 /* DPINOVA3.DAT                          */
 BTVFILE *planet_file;               /* DPINOVA4.DAT                          */
-struct ship *ships;
-struct ship tmp_ship;
-struct cargo *cargoes;
-struct cargo tmp_cargo;
-struct bank *banks;
-struct bank tmp_bank;
-struct player *players;
-struct msgque *queues;
-struct planet *planets;
-struct planet tmp_planet;
-int our_number;
-int num_synthoids;
-int num_weapons;
-int num_decoys;
-int home_base;
-int grow_base;
-int grow_timer;
-int me;
-int num_players;
-int missile_price;
-int torpedo_price;
-int decoy_price;
-int laser_price;
-int worker_price;
-int pod_price;
-int doctor_price;
-int general_price;
-int nav_price;
-int comm_price;
-int bomb_price;
-int pdm_price;
-int wait_queue[NQUEUE];
-int wait_ticks[NQUEUE-1];
-char line[120];
-int num_planets;
-int max_bases;
-int max_players;
-int max_synthoids;
-int mail_sent;
-int channels[20];
-struct shpcls classes[NCLASS];
+struct ship *ships;  /* flight records for captains, synthoids and projectiles */
+struct ship tmp_ship;  /* working ship record */
+struct cargo *cargoes;  /* cargo by captain or synthoid slot */
+struct cargo tmp_cargo;  /* working cargo record */
+struct bank *banks;  /* account balances and ship ownership */
+struct bank tmp_bank;  /* working bank record */
+struct player *players;  /* player records by slot */
+struct msgque *queues;  /* outgoing messages by channel slot */
+struct planet *planets;  /* planet and starbase records */
+struct planet tmp_planet;  /* working planet record */
+int our_number;  /* module state assigned at registration */
+int num_synthoids;  /* number of active synthoids */
+int num_weapons;  /* number of active weapons */
+int num_decoys;  /* number of active decoys */
+int home_base;  /* home base index */
+int grow_base;  /* next base due for growth */
+int grow_timer;  /* ticks until the next growth update */
+int me;  /* current flight slot */
+int num_players;  /* number of active players */
+int missile_price;  /* cost per missile */
+int torpedo_price;  /* cost per torpedo */
+int decoy_price;  /* cost per decoy */
+int laser_price;  /* cost per laser */
+int worker_price;  /* cost per worker */
+int pod_price;  /* cost per pod */
+int doctor_price;  /* cost per doctor */
+int general_price;  /* cost per general */
+int nav_price;  /* cost per navigator */
+int comm_price;  /* cost per communications officer */
+int bomb_price;  /* cost per bomb */
+int pdm_price;  /* cost per planetary defense missile */
+int wait_queue[NQUEUE];  /* channels awaiting a free flight slot */
+int wait_ticks[NQUEUE-1];  /* wait counters for queued channels */
+char line[120];  /* text buffer */
+int num_planets;  /* number of active planets */
+int max_bases;  /* configured limit for bases */
+int max_players;  /* configured limit for players */
+int max_synthoids;  /* configured limit for synthoids */
+int mail_sent;  /* notification already mailed */
+int channels[20];  /* terminal number by flight slot */
+struct shpcls classes[NCLASS];  /* ship specifications from the catalog */
 
 struct module dpinova={             /* module interface block                */
      "",                            /*    description, from DPINOVA.MDF      */
@@ -75,16 +75,17 @@ struct module dpinova={             /* module interface block                */
 };
 
 int demo=0;                         /* 1=not activated                       */
-int seed=3569;
+int seed=3569;  /* pseudorandom generator state */
 
+/* Load ship classes, open the record files and register NovaTrek. */
 void init__dpinova()
 {
-    int msgnum;
+    int msgnum;  /* message catalog index */
     int i;
-    char *code;
-    int count[GALWID][GALHGT];
-    int secx;
-    int secy;
+    char *code;  /* registration text */
+    int count[GALWID][GALHGT];  /* number of entries */
+    int secx;  /* sector column */
+    int secy;  /* sector row */
 
     stzcpy(&dpinova, gmdnam("DPINOVA.MDF"), 25);
     our_number = register_module(&dpinova);
@@ -256,9 +257,10 @@ void init__dpinova()
     rtkick(11, combat_tick);
 }
 
+/* Release the departing channel after a lost connection. */
 void hangup()
 {
-    int usn;
+    int usn;  /* player slot index */
 
     leave_queue(usrnum);
     for (usn = 0; usn < max_players; usn++) {
@@ -269,9 +271,10 @@ void hangup()
     }
 }
 
+/* Save the departing captain and release the flight slot. */
 void leave_galaxy(int usn)
 {
-    int taken;
+    int taken;  /* occupancy flag */
 
     if (our_state() == user[usrnum].state) {
         close_story(usn);
@@ -304,6 +307,7 @@ void leave_galaxy(int usn)
     }
 }
 
+/* Close the galaxy files and release module storage. */
 void shutdown_game()
 {
     clsmsg(catalog);
@@ -313,10 +317,11 @@ void shutdown_game()
     clsbtv(planet_file);
 }
 
+/* Route terminal input to the active game state. */
 int game_input()
 {
     int i;
-    int count;
+    int count;  /* number of entries */
 
     usrptr->flags |= X2MAIN;
     setmbk(catalog);
@@ -430,12 +435,13 @@ int game_input()
     return(1);
 }
 
+/* Process a selection from the captain menu. */
 int main_menu()
 {
     int i;
-    int column;
-    char shpkey[SHKSIZ];
-    int count;
+    int column;  /* screen column */
+    char shpkey[SHKSIZ];  /* account and ship key */
+    int count;  /* number of entries */
     int n;
 
     if (sameas(margv[0], "x")) {
@@ -561,10 +567,11 @@ int main_menu()
     return(1);
 }
 
+/* Present the ships available to this captain. */
 void pick_ship()
 {
-    int number;
-    char shpkey[SHKSIZ];
+    int number;  /* record number */
+    char shpkey[SHKSIZ];  /* account and ship key */
 
     number = atoi(margv[0]);
     if (sameas(margv[0], "x") || sameas(margv[0], "exit") || margc == 0) {
@@ -599,10 +606,11 @@ void pick_ship()
     }
 }
 
+/* Initialize a ship record from its class and account key. */
 void new_ship(int usn, int class, char *shpkey)
 {
-    struct ship *shp;
-    struct cargo *crg;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
 
     shp = &ships[usn];
     crg = &cargoes[usn];
@@ -638,6 +646,7 @@ void new_ship(int usn, int class, char *shpkey)
     }
 }
 
+/* List the bases held by this captain. */
 int list_bases(int usn)
 {
     int i;
@@ -663,9 +672,10 @@ int list_bases(int usn)
     return(1);
 }
 
+/* Bring the selected ship into the galaxy. */
 void enter_game(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     prf("\x1b[2J");
@@ -680,14 +690,16 @@ void enter_game(int usn)
     user[channels[usn]].substt = ST_PLAY;
 }
 
+/* Draw a bounded random integer. */
 int random_to(int limit)
 {
     return(rand() % limit + 1);
 }
 
+/* Draw a random long integer. */
 long random_long(unsigned long limit)
 {
-    union REGS regs;
+    union REGS regs;  /* DOS interrupt registers */
 
     regs.h.ah = 0x2C;
     int86(0x21, &regs, &regs);
@@ -695,9 +707,10 @@ long random_long(unsigned long limit)
     return(abs(seed) % limit + 1);
 }
 
+/* Display the pending prompt for the captain. */
 void prompt(char *text, int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE && can_see(usn, usn) && usn < max_players) {
@@ -710,9 +723,10 @@ void prompt(char *text, int usn)
     }
 }
 
+/* Queue a line for the captain to read. */
 void add_message(char *text, int usn)
 {
-    int last;
+    int last;  /* previous position */
 
     if (can_see(usn, usn) && usn < max_players) {
         if ((last = queues[usn].count) + 1 <= 15) {
@@ -723,16 +737,19 @@ void add_message(char *text, int usn)
     }
 }
 
+/* Write text at an ANSI cursor position. */
 void put_at(int row, int col, char *text)
 {
     prf("\x1b[%d;%dH%s", row, col, text);
 }
 
+/* Select foreground and background colors. */
 void set_color(int fore, int back)
 {
     prf("\x1b[0;1;3%d;4%dm", fore, back);
 }
 
+/* Erase a field on the terminal. */
 void blank_field(int row, int col, int back, int width)
 {
     int i;
@@ -745,14 +762,15 @@ void blank_field(int row, int col, int back, int width)
     prf("\x1b[%d;%dH", row, col);
 }
 
+/* Render the galaxy map. */
 void draw_galaxy(int usn)
 {
     int i;
-    int taken;
+    int taken;  /* occupancy flag */
     int x;
     int y;
-    struct ship *other;
-    struct ship *shp;
+    struct ship *other;  /* other participant */
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     usrptr->flags |= NOINJO;
@@ -779,6 +797,7 @@ void draw_galaxy(int usn)
     change_sector(x, y, x, y, usn);
 }
 
+/* Deliver a message to players in the game. */
 void broadcast(char *text, int usn)
 {
     int i;
@@ -796,14 +815,15 @@ void broadcast(char *text, int usn)
     }
 }
 
+/* Dispatch a keystroke in command mode. */
 int command_key(usn, key)
 int usn;
 char key;
 {
-    int value;
-    struct ship *shp;
-    struct bank *cap;
-    struct player *plr;
+    int value;  /* working value */
+    struct ship *shp;  /* ship under consideration */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -964,11 +984,12 @@ char key;
     return(0);
 }
 
+/* Dispatch a keystroke in orbit mode. */
 int orbit_key(usn, key)
 int usn;
 char key;
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->key = key;
@@ -1026,11 +1047,12 @@ char key;
     return(0);
 }
 
+/* Dispatch a keystroke in dock mode. */
 int dock_key(usn, key)
 int usn;
 char key;
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->key = key;
@@ -1142,11 +1164,12 @@ char key;
     return(0);
 }
 
+/* Dispatch a keystroke in trade mode. */
 int trade_key(usn, key)
 int usn;
 char key;
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->key = key;
@@ -1221,11 +1244,12 @@ char key;
     return(0);
 }
 
+/* Dispatch a keystroke in shop mode. */
 int shop_key(usn, key)
 int usn;
 char key;
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->key = key;
@@ -1267,11 +1291,12 @@ char key;
     return(0);
 }
 
+/* Dispatch a keystroke in hire mode. */
 int hire_key(usn, key)
 int usn;
 char key;
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->key = key;
@@ -1303,6 +1328,7 @@ char key;
     return(0);
 }
 
+/* Notify captains in the same sector. */
 void tell_sector(char *text, int usn)
 {
     int i;
@@ -1314,6 +1340,7 @@ void tell_sector(char *text, int usn)
     }
 }
 
+/* Display the selected sector. */
 void show_sector(int usn, int view, int except)
 {
     int i;
@@ -1326,11 +1353,12 @@ void show_sector(int usn, int view, int except)
     clrprf();
 }
 
+/* Count weapons still in flight for this captain. */
 int weapons_out(int usn)
 {
     int i;
-    int count;
-    struct player *plr;
+    int count;  /* number of entries */
+    struct player *plr;  /* flight state for this slot */
 
     for (i = max_players + max_synthoids, count = 0, plr = &players[max_players + max_synthoids]; i < max_players + max_synthoids + num_weapons; i++, plr++) {
         if (can_see(i, i) && plr->owner == usn) {
@@ -1340,11 +1368,12 @@ int weapons_out(int usn)
     return(count);
 }
 
+/* Count active decoys for this ship. */
 int decoys_out(int usn)
 {
     int i;
-    int count;
-    struct player *plr;
+    int count;  /* number of entries */
+    struct player *plr;  /* flight state for this slot */
 
     for (i = max_players + max_synthoids + 15, count = 0, plr = &players[max_players + max_synthoids + 15]; i < max_players + max_synthoids + num_decoys + MAXWPN; i++, plr++) {
         if (can_see(i, i) && plr->owner == usn) {
@@ -1354,15 +1383,16 @@ int decoys_out(int usn)
     return(count);
 }
 
+/* Plot the contents of the sector on the scanner. */
 void draw_sector(int usn)
 {
     int i;
     int x;
     int y;
     int n;
-    struct ship *other;
-    struct ship *shp;
-    struct player *plr;
+    struct ship *other;  /* other participant */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -1397,9 +1427,10 @@ void draw_sector(int usn)
     prompt("", usn);
 }
 
+/* Collect a digit or complete numeric entry. */
 void number_key(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     switch (plr->key) {
@@ -1432,9 +1463,10 @@ void number_key(int usn)
     }
 }
 
+/* Edit the pending line of text. */
 void text_key(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     switch (plr->key) {
@@ -1469,10 +1501,11 @@ void text_key(int usn)
     }
 }
 
+/* Resolve a target letter entered at the console. */
 void target_key(int usn)
 {
-    int target;
-    struct player *plr;
+    int target;  /* selected target */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->inmode = IN_NONE;
@@ -1546,20 +1579,21 @@ void target_key(int usn)
     }
 }
 
+/* Run the slower periodic galaxy updates. */
 void slow_tick()
 {
-    int range;
-    int usn;
-    int slot;
-    int angle;
-    int base;
-    int charge;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
-    struct bank *cap;
-    int bearing;
+    int range;  /* distance to contact */
+    int usn;  /* player slot index */
+    int slot;  /* index within the table */
+    int angle;  /* direction of travel or sight */
+    int base;  /* base under consideration */
+    int charge;  /* energy charge */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
+    struct bank *cap;  /* capacity limit */
+    int bearing;  /* direction to contact */
 
     grow_timer += 5;
     if (grow_timer == 60) {
@@ -1693,10 +1727,11 @@ void slow_tick()
     rtkick(5, slow_tick);
 }
 
+/* Release the current targeting lock. */
 void lose_lock(int weapon, int target)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[weapon];
     plr = &players[weapon];
@@ -1711,11 +1746,12 @@ void lose_lock(int weapon, int target)
     }
 }
 
+/* Advance the flight simulation on the warp timer. */
 void warp_tick()
 {
-    int usn;
-    struct ship *shp;
-    struct player *plr;
+    int usn;  /* player slot index */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     for (usn = 0, shp = ships, plr = players; usn < max_players + max_synthoids + num_decoys + MAXWPN; usn++, shp++, plr++) {
         if (can_see(usn, usn) && shp->warp != plr->newwarp) {
@@ -1803,10 +1839,11 @@ void warp_tick()
     rtkick(1, warp_tick);
 }
 
+/* Advance all moving ships. */
 void move_ships()
 {
-    int usn;
-    struct ship *shp;
+    int usn;  /* player slot index */
+    struct ship *shp;  /* ship under consideration */
 
     for (usn = 0, shp = ships; usn < max_players + num_synthoids; usn++, shp++) {
         if (can_see(usn, usn)) {
@@ -1817,6 +1854,7 @@ void move_ships()
     rtkick(1, move_ships);
 }
 
+/* Advance weapons and decoys in flight. */
 void move_weapons()
 {
     int i;
@@ -1846,11 +1884,12 @@ void move_weapons()
     rtkick(2, move_weapons);
 }
 
+/* Apply course and speed to one ship. */
 void move_ship(int usn)
 {
-    int oldx;
-    int oldy;
-    struct ship *shp;
+    int oldx;  /* previous horizontal position */
+    int oldy;  /* previous vertical position */
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->heading >= 0 && shp->heading <= 90) {
@@ -1908,14 +1947,15 @@ void move_ship(int usn)
     plot_ship(usn);
 }
 
+/* Move the ship between sectors and refresh nearby displays. */
 void change_sector(int oldx, int oldy, int newx, int newy, int usn)
 {
     int i;
-    int oldtaken;
-    int newtaken;
-    struct player *other;
-    struct ship *shp;
-    struct player *plr;
+    int oldtaken;  /* occupancy before movement */
+    int newtaken;  /* occupancy after movement */
+    struct player *other;  /* other participant */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -1965,12 +2005,13 @@ void change_sector(int oldx, int oldy, int newx, int newy, int usn)
     }
 }
 
+/* Update sector displays when the ship cloaks. */
 void cloak_sector(int oldx, int oldy, int newx, int newy, int usn)
 {
-    int oldtaken;
-    int newtaken;
-    struct ship *shp;
-    struct player *plr;
+    int oldtaken;  /* occupancy before movement */
+    int newtaken;  /* occupancy after movement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -2001,14 +2042,15 @@ void cloak_sector(int oldx, int oldy, int newx, int newy, int usn)
     home_cursors(-1, 0);
 }
 
+/* Remove the ship from nearby scanners. */
 void erase_sector(int usn)
 {
     int i;
-    int base;
+    int base;  /* base under consideration */
     int x;
     int y;
-    struct ship *other;
-    struct player *plr;
+    struct ship *other;  /* other participant */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (on_scanner(plr->scanx, plr->scany)) {
@@ -2044,15 +2086,16 @@ void erase_sector(int usn)
     }
 }
 
+/* Report ships entering the sector. */
 void show_arrivals(int usn)
 {
     int i;
     int n;
     int x;
     int y;
-    struct ship *other;
-    struct ship *shp;
-    struct player *plr;
+    struct ship *other;  /* other participant */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -2088,14 +2131,15 @@ void show_arrivals(int usn)
     }
 }
 
+/* Draw a contact on the sector scan. */
 void plot_ship(int usn)
 {
     int x;
-    int taken;
-    int oldtaken;
+    int taken;  /* occupancy flag */
+    int oldtaken;  /* occupancy before movement */
     int y;
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -2149,14 +2193,15 @@ void plot_ship(int usn)
     }
 }
 
+/* Test occupancy of a scanner square. */
 int square_taken(int usn, int x, int y)
 {
     int i;
     int n;
-    int shpx;
-    int shpy;
-    struct ship *shp;
-    struct player *plr;
+    int shpx;  /* ship column */
+    int shpy;  /* ship row */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     for (i = 0, shp = ships; i < max_players + num_synthoids; i++, shp++) {
@@ -2185,10 +2230,11 @@ int square_taken(int usn, int x, int y)
     return(0);
 }
 
+/* Check for a ship at the requested sector coordinates. */
 int sector_taken(int usn, int x, int y)
 {
     int i;
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     for (i = 0, shp = ships; i < max_players + num_synthoids; i++, shp++) {
         if (can_see(i, i) && i != usn && shp->secx == x && shp->secy == y) {
@@ -2198,6 +2244,7 @@ int sector_taken(int usn, int x, int y)
     return(0);
 }
 
+/* Restore the input cursor on all active terminals. */
 void home_cursors(int usn, int view)
 {
     int i;
@@ -2216,9 +2263,10 @@ void home_cursors(int usn, int view)
     clrprf();
 }
 
+/* Put the cursor back in the input area. */
 void home_cursor(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     if (channels[usn] != -1) {
         plr = &players[usn];
@@ -2234,9 +2282,10 @@ void home_cursor(int usn)
     }
 }
 
+/* Echo a keystroke on the terminal. */
 void echo_key(int usn, char key, int back)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     prf("\x1b[0;1;37;40m");
@@ -2245,10 +2294,11 @@ void echo_key(int usn, char key, int back)
     flush_text(usn);
 }
 
+/* Apply a hit to the target ship. */
 void hit_ship(int attacker, int points, int usn)
 {
-    struct ship *shp;
-    int charge;
+    struct ship *shp;  /* ship under consideration */
+    int charge;  /* energy charge */
 
     if (attacker >= 0 && usn >= 0 && points >= 0) {
         shp = &ships[attacker];
@@ -2279,13 +2329,14 @@ void hit_ship(int attacker, int points, int usn)
     }
 }
 
+/* Check the ship after taking damage. */
 void check_ship(int attacker, int usn)
 {
     int i;
     int x;
     int y;
-    int taken;
-    int count;
+    int taken;  /* occupancy flag */
+    int count;  /* number of entries */
 
     if (ships[usn].damage > 15) {
         x = ships[usn].secx;
@@ -2348,11 +2399,12 @@ void check_ship(int attacker, int usn)
     }
 }
 
+/* Draw the orbit menu. */
 void orbit_menu(int usn)
 {
-    int row;
-    int col;
-    struct player *plr;
+    int row;  /* screen row */
+    int col;  /* screen column */
+    struct player *plr;  /* flight state for this slot */
 
     row = 5;
     col = 3;
@@ -2373,10 +2425,11 @@ void orbit_menu(int usn)
     prompt("", usn);
 }
 
+/* Draw the dock menu. */
 void dock_menu(int usn)
 {
-    int col;
-    int row;
+    int col;  /* screen column */
+    int row;  /* screen row */
 
     col = 3;
     set_color(6, 0);
@@ -2422,9 +2475,10 @@ void dock_menu(int usn)
     prompt("", usn);
 }
 
+/* Display the flight controls. */
 void help_screen(int usn)
 {
-    int col;
+    int col;  /* screen column */
 
     col = 3;
     set_color(6, 0);
@@ -2464,11 +2518,12 @@ void help_screen(int usn)
     prompt("", usn);
 }
 
+/* Draw the trade menu. */
 void trade_menu(int usn)
 {
-    int col;
-    int row;
-    struct player *plr;
+    int col;  /* screen column */
+    int row;  /* screen row */
+    struct player *plr;  /* flight state for this slot */
 
     col = 3;
     plr = &players[usn];
@@ -2503,10 +2558,11 @@ void trade_menu(int usn)
     prompt("", usn);
 }
 
+/* Draw the shop menu. */
 void shop_menu(int usn)
 {
     int i;
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     set_color(7, 4);
@@ -2524,10 +2580,11 @@ void shop_menu(int usn)
     show_model(usn);
 }
 
+/* List captains currently in the galaxy. */
 void list_players(int usn)
 {
     int i;
-    int row;
+    int row;  /* screen row */
 
     set_color(6, 4);
     put_at(3, 3, "User-ID         Ship");
@@ -2547,9 +2604,10 @@ void list_players(int usn)
     clrprf();
 }
 
+/* Draw the crew hiring menu. */
 void hire_menu(int usn)
 {
-    int col;
+    int col;  /* screen column */
 
     col = 3;
     set_color(6, 0);
@@ -2570,10 +2628,11 @@ void hire_menu(int usn)
     prompt("", usn);
 }
 
+/* Display the selected model in the shipyard. */
 void show_model(int usn)
 {
-    int class;
-    struct player *plr;
+    int class;  /* ship class index */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     class = plr->model;
@@ -2598,10 +2657,11 @@ void show_model(int usn)
     flush_text(usn);
 }
 
+/* Refresh the model selection and specifications. */
 void update_model(int usn)
 {
-    int class;
-    struct player *plr;
+    int class;  /* ship class index */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     class = plr->model;
@@ -2626,13 +2686,14 @@ void update_model(int usn)
     flush_text(usn);
 }
 
+/* Draw the ship instrument panel. */
 void show_panel(int usn)
 {
-    int col;
-    struct ship *shp;
-    struct cargo *crg;
-    struct bank *cap;
-    struct player *plr;
+    int col;  /* screen column */
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     shp = &ships[usn];
@@ -2702,10 +2763,11 @@ void show_panel(int usn)
     }
 }
 
+/* Display base range and bearing. */
 void show_base(int usn, int range, int angle, int bearing)
 {
-    int col;
-    struct player *plr;
+    int col;  /* screen column */
+    struct player *plr;  /* flight state for this slot */
 
     col = 3;
     plr = &players[usn];
@@ -2731,9 +2793,10 @@ void show_base(int usn, int range, int angle, int bearing)
     prompt("", usn);
 }
 
+/* Compute the heading toward a target. */
 int bearing_to(int heading, int angle)
 {
-    int bearing;
+    int bearing;  /* direction to contact */
 
     if (angle == 0) {
         angle = 360;
@@ -2751,10 +2814,11 @@ int bearing_to(int heading, int angle)
     return(bearing);
 }
 
+/* Describe the damaged system. */
 void name_damage(int usn, int target)
 {
-    int damage;
-    struct player *plr;
+    int damage;  /* damage sustained */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     damage = ships[target].damage;
@@ -2773,13 +2837,14 @@ void name_damage(int usn, int target)
     }
 }
 
+/* Resolve ship destruction and its effects on the crew. */
 void destroy_ship(int attacker, int usn)
 {
     int i;
-    int taken;
-    unsigned long loot;
-    struct player *plr;
-    struct bank *cap;
+    int taken;  /* occupancy flag */
+    unsigned long loot;  /* spoils from combat */
+    struct player *plr;  /* flight state for this slot */
+    struct bank *cap;  /* capacity limit */
 
     cap = &banks[attacker];
     for (i = 0, plr = players; i < max_players + num_synthoids; i++, plr++) {
@@ -2820,9 +2885,10 @@ void destroy_ship(int attacker, int usn)
     }
 }
 
+/* Erase the terminal display. */
 void clear_screen(int usn)
 {
-    int row;
+    int row;  /* screen row */
 
     prf("\x1b[0;1;37;4%dm", 0);
     for (row = 0; row < 17; row++) {
@@ -2831,13 +2897,14 @@ void clear_screen(int usn)
     }
 }
 
+/* Compute the separation between two positions. */
 int distance(long dy, long dx, int angle)
 {
     double x;
     double y;
-    double degrees;
-    int range;
-    int dist;
+    double degrees;  /* angle in degrees */
+    int range;  /* distance to contact */
+    int dist;  /* distance between positions */
 
     if (dy == 0 && dx == 0) {
         return(-1);
@@ -2861,9 +2928,10 @@ int distance(long dy, long dx, int angle)
     return(range);
 }
 
+/* Test visibility for the given observer and target. */
 int can_see(int usn, int target)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     if (usn >= 0 && players[usn].flags & PF_INGAME && (usn >= max_players || channels[usn] != -1) && (target >= max_players || target == -1 || channels[target] != -1)) {
         if (target == -1 && usn < max_players && our_state() == user[channels[usn]].state && user[channels[usn]].substt == ST_PLAY) {
@@ -2879,19 +2947,20 @@ int can_see(int usn, int target)
     return(0);
 }
 
+/* Advance combat for the current timer cycle. */
 void combat_tick()
 {
-    int target;
-    int usn;
-    int synthoid;
-    int range;
+    int target;  /* selected target */
+    int usn;  /* player slot index */
+    int synthoid;  /* computer captain slot */
+    int range;  /* distance to contact */
     int y;
-    int taken;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
-    int angle;
+    int taken;  /* occupancy flag */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
+    int angle;  /* direction of travel or sight */
     int x;
 
     if (num_synthoids + 1 <= max_synthoids) {
@@ -2934,11 +3003,12 @@ void combat_tick()
     rtkick(5, combat_tick);
 }
 
+/* Choose the next action for a computer captain. */
 void synthoid_tick(int synth, int target, int angle, int range)
 {
-    struct ship *shp;
-    struct cargo *crg;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[synth];
     plr = &players[synth];
@@ -2990,10 +3060,11 @@ void synthoid_tick(int synth, int target, int angle, int range)
     }
 }
 
+/* Update an active projectile and check for impact. */
 void weapon_tick(int weapon, int target, int angle, int range)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[weapon];
     plr = &players[weapon];
@@ -3012,10 +3083,11 @@ void weapon_tick(int weapon, int target, int angle, int range)
     }
 }
 
+/* Update an active decoy and check its lifetime. */
 void decoy_tick(int decoy, int target, int angle, int range)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[decoy];
     plr = &players[decoy];
@@ -3036,10 +3108,11 @@ void decoy_tick(int decoy, int target, int angle, int range)
     }
 }
 
+/* Count players currently in the galaxy. */
 int count_players(int usn)
 {
     int i;
-    int count;
+    int count;  /* number of entries */
 
     for (i = 0, count = 0; i < max_players + num_synthoids; i++) {
         if (can_see(i, usn)) {
@@ -3049,14 +3122,15 @@ int count_players(int usn)
     return(count);
 }
 
+/* Set up a computer-controlled ship. */
 void new_synthoid(int usn)
 {
     int i;
     int n;
     int x;
     int y;
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3094,10 +3168,11 @@ void new_synthoid(int usn)
     }
 }
 
+/* Allocate a flight slot and set the weapon course. */
 void launch_weapon(int usn, int class, int target, int angle)
 {
-    int weapon;
-    struct ship *shp;
+    int weapon;  /* weapon slot */
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (num_weapons + 1 <= MAXWPN) {
@@ -3128,10 +3203,11 @@ void launch_weapon(int usn, int class, int target, int angle)
     }
 }
 
+/* Put a decoy into flight. */
 void launch_decoy(int usn, int target, int angle)
 {
-    int decoy;
-    struct ship *shp;
+    int decoy;  /* decoy slot */
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (num_decoys + 1 <= MAXWPN) {
@@ -3157,10 +3233,11 @@ void launch_decoy(int usn, int target, int angle)
     }
 }
 
+/* Release the slot occupied by a projectile. */
 void remove_weapon(int weapon)
 {
     int i;
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     for (i = max_players + max_synthoids + 15, plr = &players[max_players + max_synthoids + 15]; i < max_players + max_synthoids + num_decoys + MAXWPN; i++, plr++) {
         if (can_see(i, weapon) && plr->trackee == weapon) {
@@ -3179,6 +3256,7 @@ void remove_weapon(int weapon)
     num_weapons--;
 }
 
+/* Release the slot occupied by a decoy. */
 void remove_decoy(int decoy)
 {
     if (max_players + max_synthoids + num_decoys + (MAXWPN - 1) != decoy) {
@@ -3190,6 +3268,7 @@ void remove_decoy(int decoy)
     num_decoys--;
 }
 
+/* Mark a flight slot vacant and reduce the player count. */
 void free_player(int usn)
 {
     players[usn].flags &= ~PF_INGAME;
@@ -3197,9 +3276,10 @@ void free_player(int usn)
     num_players--;
 }
 
+/* Test whether the slot belongs to a computer captain. */
 int is_synthoid(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->class == CLS_RAIDER || shp->class == CLS_ROAMER) {
@@ -3208,9 +3288,10 @@ int is_synthoid(int usn)
     return(0);
 }
 
+/* Test whether the slot holds a projectile. */
 int is_weapon(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->class == CLS_MISSILE || shp->class == CLS_TORPEDO || shp->class == CLS_DECOY) {
@@ -3219,6 +3300,7 @@ int is_weapon(int usn)
     return(0);
 }
 
+/* Test whether the ship is docked. */
 int is_docked(int usn)
 {
     if (players[usn].flags & PF_ORBIT || players[usn].flags & PF_DOCKED || players[usn].flags & PF_TRADING || players[usn].flags & (PF_ORBIT | PF_DOCKED | PF_NOENERGY | PF_TRADING)) {
@@ -3227,19 +3309,21 @@ int is_docked(int usn)
     return(0);
 }
 
+/* Locate the base at the given position. */
 int base_at(int usn, int key)
 {
-    struct player *plr;
-    int slot;
+    struct player *plr;  /* flight state for this slot */
+    int slot;  /* index within the table */
 
     plr = &players[usn];
     plr->orbslot = slot = key - 49;
     return(plr->bases[slot]);
 }
 
+/* Append an action to the captain command queue. */
 void queue_command(int usn, int command)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->ncmds < 10) {
@@ -3249,6 +3333,7 @@ void queue_command(int usn, int command)
     }
 }
 
+/* Write the planet record back to disk. */
 void save_planet(int number)
 {
     setbtv(planet_file);
@@ -3257,11 +3342,12 @@ void save_planet(int number)
     }
 }
 
+/* Persist the captain and ship records. */
 void save_player(int usn)
 {
-    struct ship *shp;
-    struct cargo *crg;
-    struct bank *cap;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct bank *cap;  /* capacity limit */
 
     shp = &ships[usn];
     crg = &cargoes[usn];
@@ -3280,9 +3366,10 @@ void save_player(int usn)
     }
 }
 
+/* Test whether the captain has operator privileges. */
 int is_sysop(int usn)
 {
-    struct bank *cap;
+    struct bank *cap;  /* capacity limit */
 
     cap = &banks[usn];
     if (sameas(cap->userid, "Sysop")) {
@@ -3291,6 +3378,7 @@ int is_sysop(int usn)
     return(gen_haskey(syskey, channels[usn], &user[channels[usn]]));
 }
 
+/* Send the pending text to the captain. */
 void show_text(int msgnum, int usn)
 {
     setmbk(catalog);
@@ -3298,6 +3386,7 @@ void show_text(int msgnum, int usn)
     flush_text(usn);
 }
 
+/* Sound the terminal bell. */
 void beep(int usn)
 {
     if (can_see(usn, usn) && usn < max_players) {
@@ -3306,9 +3395,10 @@ void beep(int usn)
     }
 }
 
+/* Compute the tax on the transaction. */
 int tax_on(int price, int base)
 {
-    int tax;
+    int tax;  /* local tax rate */
 
     if (planets[base].tax < 1) {
         return(0);
@@ -3317,9 +3407,10 @@ int tax_on(int price, int base)
     return(abs(tax / 100) + 1);
 }
 
+/* Test whether the ship is cloaked. */
 int is_cloaked(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->flags & SF_CLOAK || shp->flags & SF_CLOAK) {
@@ -3328,9 +3419,10 @@ int is_cloaked(int usn)
     return(0);
 }
 
+/* Test whether the ship is hidden. */
 int is_hidden(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->flags & SF_CLOAK && shp->warp <= 1) {
@@ -3339,11 +3431,12 @@ int is_hidden(int usn)
     return(0);
 }
 
+/* Notify other captains of a game event. */
 void announce(int usn)
 {
-    struct ship *shp;
-    struct bank *cap;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3354,9 +3447,10 @@ void announce(int usn)
     plr->scany = shp->secy;
 }
 
+/* Debit the ship energy reserve. */
 int use_energy(int usn, int amount, int warn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     if (usn >= max_players) {
         return(1);
@@ -3389,17 +3483,19 @@ int use_energy(int usn, int amount, int warn)
     return(0);
 }
 
+/* Bring the ship to a halt. */
 void stop_ship(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     plr->newwarp = plr->accel = 0;
 }
 
+/* Replenish energy from a pod. */
 void open_pod(int usn, int amount)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     shp->pods--;
@@ -3408,6 +3504,7 @@ void open_pod(int usn, int amount)
     add_message("An energy pod is being disposed of Sir!", usn);
 }
 
+/* Deliver queued text to the terminal. */
 void flush_text(int usn)
 {
     if (usn < max_players && channels[usn] != -1) {
@@ -3416,10 +3513,11 @@ void flush_text(int usn)
     clrprf();
 }
 
+/* Advance the self-destruct countdown. */
 void destruct_tick(int usn)
 {
-    struct ship *shp;
-    struct cargo *crg;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
 
     shp = &ships[usn];
     crg = &cargoes[usn];
@@ -3433,15 +3531,17 @@ void destruct_tick(int usn)
     }
 }
 
+/* Switch the terminal to raw output. */
 void raw_output(int usn)
 {
     btupbc(channels[usn], 0);
     btuxnf(channels[usn], 0, 0);
 }
 
+/* Restore normal terminal output. */
 void restore_output(int channel)
 {
-    int savusr;
+    int savusr;  /* channel to restore after the call */
 
     savusr = usrnum;
     usrnum = channel;
@@ -3449,6 +3549,7 @@ void restore_output(int channel)
     usrnum = savusr;
 }
 
+/* Begin displaying the story. */
 void show_story(int usn)
 {
     close_story(usn);
@@ -3462,6 +3563,7 @@ void show_story(int usn)
     }
 }
 
+/* Resume the session after the manual. */
 void manual_done(int aborted)
 {
     usrptr->state = our_number;
@@ -3470,9 +3572,10 @@ void manual_done(int aborted)
     prfmsg(usrptr->substt = aborted ? 0 : 0);
 }
 
+/* Read the next portion of the story. */
 void read_story(int usn)
 {
-    int ch;
+    int ch;  /* input character */
 
     if (btuoba(channels[usn]) >= 500) {
         if ((ch = fgetc(players[usn].story)) == EOF) {
@@ -3499,6 +3602,7 @@ void read_story(int usn)
     }
 }
 
+/* Close the story file for this player. */
 void close_story(int usn)
 {
     if (players[usn].story != NULL) {
@@ -3507,10 +3611,11 @@ void close_story(int usn)
     }
 }
 
+/* Prompt for a new warp speed. */
 void ask_warp(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3528,9 +3633,10 @@ void ask_warp(int usn)
     }
 }
 
+/* Prompt for a new heading. */
 void ask_heading(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -3543,10 +3649,11 @@ void ask_heading(int usn)
     }
 }
 
+/* Change scanner mode and refresh the display. */
 void switch_scan(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3567,9 +3674,10 @@ void switch_scan(int usn)
     }
 }
 
+/* Prompt for a scanner target. */
 void ask_scan(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->view == 0) {
@@ -3582,10 +3690,11 @@ void ask_scan(int usn)
     }
 }
 
+/* Prompt for a target to lock onto. */
 void ask_lock(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3607,10 +3716,11 @@ void ask_lock(int usn)
     }
 }
 
+/* Prompt for the phaser setting. */
 void ask_phaser(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3625,9 +3735,10 @@ void ask_phaser(int usn)
     }
 }
 
+/* Prompt for the planet to move. */
 void ask_move_planet(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -3640,9 +3751,10 @@ void ask_move_planet(int usn)
     }
 }
 
+/* Prompt for the destination column. */
 void ask_move_x(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -3655,9 +3767,10 @@ void ask_move_x(int usn)
     }
 }
 
+/* Prompt for the destination row. */
 void ask_move_y(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -3670,9 +3783,10 @@ void ask_move_y(int usn)
     }
 }
 
+/* Toggle the shields setting. */
 void switch_shields(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->energy < 100) {
@@ -3697,16 +3811,17 @@ void switch_shields(int usn)
     }
 }
 
+/* Launch decoys to divert incoming fire. */
 void fire_decoys(int usn)
 {
     int i;
-    int angle;
-    int count;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct ship *other;
-    struct player *plr;
+    int angle;  /* direction of travel or sight */
+    int count;  /* number of entries */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct ship *other;  /* other participant */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     if (!(shp->crew & CREW_GENERAL)) {
@@ -3734,9 +3849,10 @@ void fire_decoys(int usn)
     add_message(line, usn);
 }
 
+/* Erase the selected part of the console. */
 void clear_window(int usn, int side, int full)
 {
-    int row;
+    int row;  /* screen row */
 
     for (row = full == 0 ? 6 : 3; row < 15; row++) {
         if (full == 0) {
@@ -3749,9 +3865,10 @@ void clear_window(int usn, int side, int full)
     }
 }
 
+/* Draw the scanner labels. */
 void scan_labels(int usn, int side)
 {
-    int col;
+    int col;  /* screen column */
 
     if (side == 0) {
         col = 3;
@@ -3775,15 +3892,16 @@ void scan_labels(int usn, int side)
     flush_text(usn);
 }
 
+/* Display the selected ship on the scanner. */
 void scan_ship(int usn, int side, int target)
 {
-    int col;
-    long dx;
-    long dy;
-    int angle;
-    struct ship *shp;
-    struct player *plr;
-    int range;
+    int col;  /* screen column */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    int angle;  /* direction of travel or sight */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
+    int range;  /* distance to contact */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -3821,10 +3939,11 @@ void scan_ship(int usn, int side, int target)
     }
 }
 
+/* Refresh the heading display. */
 void show_heading(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3837,10 +3956,11 @@ void show_heading(int usn)
     }
 }
 
+/* Refresh the shields display. */
 void show_shields(int usn, int percent)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3853,10 +3973,11 @@ void show_shields(int usn, int percent)
     }
 }
 
+/* Refresh the phasers display. */
 void show_phasers(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3869,10 +3990,11 @@ void show_phasers(int usn)
     }
 }
 
+/* Refresh the warp display. */
 void show_warp(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3885,10 +4007,11 @@ void show_warp(int usn)
     }
 }
 
+/* Refresh the energy display. */
 void show_energy(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3906,10 +4029,11 @@ void show_energy(int usn)
     }
 }
 
+/* Refresh the position display. */
 void show_position(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3922,10 +4046,11 @@ void show_position(int usn)
     }
 }
 
+/* Refresh the cloak display. */
 void show_cloak(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3938,9 +4063,10 @@ void show_cloak(int usn)
     }
 }
 
+/* Refresh the damage display. */
 void show_damage(int usn, int target)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         plr = &players[usn];
@@ -3953,10 +4079,11 @@ void show_damage(int usn, int target)
     }
 }
 
+/* Refresh the cash balance display. */
 void show_dolcar(int usn)
 {
-    struct bank *cap;
-    struct player *plr;
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         cap = &banks[usn];
@@ -3969,10 +4096,11 @@ void show_dolcar(int usn)
     }
 }
 
+/* Refresh the torpedoes display. */
 void show_torpedoes(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -3985,10 +4113,11 @@ void show_torpedoes(int usn)
     }
 }
 
+/* Refresh the missiles display. */
 void show_missiles(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -4001,10 +4130,11 @@ void show_missiles(int usn)
     }
 }
 
+/* Refresh the decoys display. */
 void show_decoys(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -4017,10 +4147,11 @@ void show_decoys(int usn)
     }
 }
 
+/* Refresh the workers display. */
 void show_workers(int usn)
 {
-    struct cargo *crg;
-    struct player *plr;
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         crg = &cargoes[usn];
@@ -4033,10 +4164,11 @@ void show_workers(int usn)
     }
 }
 
+/* Refresh the lasers display. */
 void show_lasers(int usn)
 {
-    struct cargo *crg;
-    struct player *plr;
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         crg = &cargoes[usn];
@@ -4049,10 +4181,11 @@ void show_lasers(int usn)
     }
 }
 
+/* Refresh the bombs display. */
 void show_bombs(int usn)
 {
-    struct cargo *crg;
-    struct player *plr;
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         crg = &cargoes[usn];
@@ -4065,10 +4198,11 @@ void show_bombs(int usn)
     }
 }
 
+/* Refresh the pdms display. */
 void show_pdms(int usn)
 {
-    struct cargo *crg;
-    struct player *plr;
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         crg = &cargoes[usn];
@@ -4081,10 +4215,11 @@ void show_pdms(int usn)
     }
 }
 
+/* Refresh the pods display. */
 void show_pods(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     if (can_see(usn, usn) && usn < max_players) {
         shp = &ships[usn];
@@ -4097,10 +4232,11 @@ void show_pods(int usn)
     }
 }
 
+/* Acquire a targeting lock on the selected contact. */
 void lock_on(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4126,10 +4262,11 @@ void lock_on(int usn)
     }
 }
 
+/* Apply the requested heading. */
 void turn_ship(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4146,11 +4283,12 @@ void turn_ship(int usn)
     }
 }
 
+/* Set the phaser charge. */
 void set_phaser(int usn)
 {
-    struct ship *shp;
-    struct cargo *crg;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4168,13 +4306,14 @@ void set_phaser(int usn)
     }
 }
 
+/* Fire the missile at the selected target. */
 void fire_missile(int usn)
 {
-    int angle;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
+    int angle;  /* direction of travel or sight */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4209,13 +4348,14 @@ void fire_missile(int usn)
     }
 }
 
+/* Fire the torpedo at the selected target. */
 void fire_torpedo(int usn)
 {
-    int angle;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
+    int angle;  /* direction of travel or sight */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4250,14 +4390,15 @@ void fire_torpedo(int usn)
     }
 }
 
+/* Fire the phaser at the selected target. */
 void fire_phaser(int usn)
 {
-    int range;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct cargo *crg;
-    struct player *plr;
+    int range;  /* distance to contact */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4322,10 +4463,11 @@ void fire_phaser(int usn)
     }
 }
 
+/* Prompt for a missile target. */
 void ask_missile(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4342,10 +4484,11 @@ void ask_missile(int usn)
     }
 }
 
+/* Prompt for a torpedo target. */
 void ask_torpedo(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4365,9 +4508,10 @@ void ask_torpedo(int usn)
     }
 }
 
+/* Toggle the cloak setting. */
 void switch_cloak(int usn)
 {
-    struct ship *shp;
+    struct ship *shp;  /* ship under consideration */
 
     shp = &ships[usn];
     if (shp->energy < 100) {
@@ -4393,10 +4537,11 @@ void switch_cloak(int usn)
     }
 }
 
+/* Apply the requested warp speed. */
 void set_warp(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4418,9 +4563,10 @@ void set_warp(int usn)
     }
 }
 
+/* Process the planet relocation coordinates. */
 void move_planet(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     setbtv(planet_file);
@@ -4434,9 +4580,10 @@ void move_planet(int usn)
     }
 }
 
+/* Prompt for an orbital destination. */
 void ask_orbit(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->view == 0) {
@@ -4449,14 +4596,15 @@ void ask_orbit(int usn)
     }
 }
 
+/* Display the selected base on the scanner. */
 void scan_base(int usn)
 {
-    int angle;
-    int range;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
+    int angle;  /* direction of travel or sight */
+    int range;  /* distance to contact */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4468,21 +4616,24 @@ void scan_base(int usn)
     show_base(usn, range, angle, bearing_to(shp->heading, angle));
 }
 
+/* Clear the left window and queue the next dock action. */
 void dock_left(int usn)
 {
     clear_window(usn, 0, 1);
     queue_command(usn, CMD_DOCK2);
 }
 
+/* Clear the right window and queue the next dock action. */
 void dock_right(int usn)
 {
     clear_window(usn, 1, 1);
     queue_command(usn, CMD_DOCK3);
 }
 
+/* Process the docking selection. */
 void dock(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     dock_menu(usn);
     plr = &players[usn];
@@ -4490,9 +4641,10 @@ void dock(int usn)
     set_keys(usn, KEYS_DOCK);
 }
 
+/* Prompt for confirmation of the claim. */
 void ask_claim(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4503,9 +4655,10 @@ void ask_claim(int usn)
     }
 }
 
+/* Prompt for the base password. */
 void ask_password(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4517,9 +4670,10 @@ void ask_password(int usn)
     }
 }
 
+/* Ask the captain to confirm the new password. */
 void ask_password_again(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4531,9 +4685,10 @@ void ask_password_again(int usn)
     }
 }
 
+/* Store the new base password. */
 void set_password(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (strlen(plr->input) < 2) {
@@ -4550,9 +4705,10 @@ void set_password(int usn)
     }
 }
 
+/* Prompt for the new tax rate. */
 void ask_tax(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4565,9 +4721,10 @@ void ask_tax(int usn)
     }
 }
 
+/* Apply the selected tax rate. */
 void set_tax(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if ((long)atoi(plr->input) > plr->limit || atoi(plr->input) < 0) {
@@ -4580,11 +4737,12 @@ void set_tax(int usn)
     }
 }
 
+/* Prompt for the transfer details. */
 void ask_transfer(int usn)
 {
-    int base;
-    struct player *plr;
-    struct ship *shp;
+    int base;  /* base under consideration */
+    struct player *plr;  /* flight state for this slot */
+    struct ship *shp;  /* ship under consideration */
 
     plr = &players[usn];
     shp = &ships[usn];
@@ -4677,13 +4835,14 @@ void ask_transfer(int usn)
     }
 }
 
+/* Complete the pending transfer. */
 void transfer(int usn)
 {
-    int base;
-    int amount;
-    struct ship *shp;
-    struct cargo *crg;
-    struct player *plr;
+    int base;  /* base under consideration */
+    int amount;  /* quantity requested */
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -4934,9 +5093,10 @@ void transfer(int usn)
     }
 }
 
+/* Prompt for a banking operation. */
 void ask_bank(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4946,9 +5106,10 @@ void ask_bank(int usn)
     }
 }
 
+/* Select a banking operation. */
 void choose_bank(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->key == 'D' || plr->key == 'd') {
@@ -4960,9 +5121,10 @@ void choose_bank(int usn)
     }
 }
 
+/* Prompt for a new name. */
 void ask_name(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -4974,9 +5136,10 @@ void ask_name(int usn)
     }
 }
 
+/* Store the chosen name. */
 void set_name(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     setmem(&planets[plr->orbit], 10, 0);
@@ -4985,11 +5148,12 @@ void set_name(int usn)
     save_planet(plr->orbit);
 }
 
+/* Move funds into the account. */
 void deposit(int usn)
 {
-    unsigned long amount;
-    struct bank *cap;
-    struct player *plr;
+    unsigned long amount;  /* quantity requested */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     cap = &banks[usn];
@@ -5013,11 +5177,12 @@ void deposit(int usn)
     }
 }
 
+/* Take funds from the account. */
 void withdraw(int usn)
 {
-    unsigned long amount;
-    struct bank *cap;
-    struct player *plr;
+    unsigned long amount;  /* quantity requested */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     cap = &banks[usn];
@@ -5039,10 +5204,11 @@ void withdraw(int usn)
     }
 }
 
+/* Prompt for the deposit amount. */
 void ask_deposit(int usn)
 {
-    struct bank *cap;
-    struct player *plr;
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     cap = &banks[usn];
@@ -5057,9 +5223,10 @@ void ask_deposit(int usn)
     }
 }
 
+/* Prompt for the withdrawal amount. */
 void ask_withdraw(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -5073,9 +5240,10 @@ void ask_withdraw(int usn)
     }
 }
 
+/* Compare the entered password with the base record. */
 void check_password(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (!sameas(planets[plr->orbit].passwd, queues[usn].passwd)) {
@@ -5088,9 +5256,10 @@ void check_password(int usn)
     }
 }
 
+/* Prompt for the trading password. */
 void ask_trade_password(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -5102,21 +5271,24 @@ void ask_trade_password(int usn)
     }
 }
 
+/* Clear the left window and queue the next trade action. */
 void trade_left(int usn)
 {
     clear_window(usn, 0, 1);
     queue_command(usn, CMD_TRADE2);
 }
 
+/* Clear the right window and queue the next trade action. */
 void trade_right(int usn)
 {
     clear_window(usn, 1, 1);
     queue_command(usn, CMD_TRADE3);
 }
 
+/* Process the trade selection. */
 void trade(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     trade_menu(usn);
     plr = &players[usn];
@@ -5124,14 +5296,15 @@ void trade(int usn)
     set_keys(usn, KEYS_TRADE);
 }
 
+/* Complete a purchase at the quoted price. */
 void buy(int usn)
 {
-    int base;
-    int amount;
-    struct ship *shp;
-    struct cargo *crg;
-    struct bank *cap;
-    struct player *plr;
+    int base;  /* base under consideration */
+    int amount;  /* quantity requested */
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     shp = &ships[usn];
@@ -5317,10 +5490,11 @@ void buy(int usn)
     }
 }
 
+/* Prompt for the purchase quantity. */
 void ask_buy(int usn)
 {
-    int base;
-    struct player *plr;
+    int base;  /* base under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     base = plr->orbit;
@@ -5375,10 +5549,11 @@ void ask_buy(int usn)
     }
 }
 
+/* Assign ownership of the base to the captain. */
 void claim_base(int usn)
 {
-    struct bank *cap;
-    struct player *plr;
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     cap = &banks[usn];
@@ -5396,47 +5571,54 @@ void claim_base(int usn)
     }
 }
 
+/* Clear the left window and queue the next shop action. */
 void shop_left(int usn)
 {
     clear_window(usn, 0, 1);
     queue_command(usn, CMD_SHOP2);
 }
 
+/* Clear the right window and queue the next shop action. */
 void shop_right(int usn)
 {
     clear_window(usn, 1, 1);
     queue_command(usn, CMD_SHOP3);
 }
 
+/* Handle a selection at the supply shop. */
 void shop(int usn)
 {
     shop_menu(usn);
     set_keys(usn, KEYS_SHOP);
 }
 
+/* Clear the left window and queue the next hire action. */
 void hire_left(int usn)
 {
     clear_window(usn, 0, 1);
     queue_command(usn, CMD_HIRE2);
 }
 
+/* Clear the right window and queue the next hire action. */
 void hire_right(int usn)
 {
     clear_window(usn, 1, 1);
     queue_command(usn, CMD_HIRE3);
 }
 
+/* Process the hiring selection. */
 void hire(int usn)
 {
     hire_menu(usn);
     set_keys(usn, KEYS_HIRE);
 }
 
+/* Add the selected specialist to the crew. */
 void hire_crew(int usn)
 {
-    struct ship *shp;
-    struct bank *cap;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -5518,10 +5700,11 @@ void hire_crew(int usn)
     save_player(usn);
 }
 
+/* Select the next shipyard model. */
 void model_up(int usn)
 {
-    int class;
-    struct player *plr;
+    int class;  /* ship class index */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     class = plr->model;
@@ -5534,10 +5717,11 @@ void model_up(int usn)
     update_model(usn);
 }
 
+/* Select the previous shipyard model. */
 void model_down(int usn)
 {
-    int class;
-    struct player *plr;
+    int class;  /* ship class index */
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     class = plr->model;
@@ -5550,13 +5734,14 @@ void model_down(int usn)
     update_model(usn);
 }
 
+/* Purchase the selected ship class. */
 void buy_ship(int usn)
 {
     int i;
-    int slot;
-    struct bank *cap;
-    struct player *plr;
-    char shpkey[SHKSIZ];
+    int slot;  /* index within the table */
+    struct bank *cap;  /* capacity limit */
+    struct player *plr;  /* flight state for this slot */
+    char shpkey[SHKSIZ];  /* account and ship key */
 
     plr = &players[usn];
     cap = &banks[usn];
@@ -5625,9 +5810,10 @@ void buy_ship(int usn)
     }
 }
 
+/* Collect the message to send over the hailing channel. */
 void ask_hail(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -5639,10 +5825,11 @@ void ask_hail(int usn)
     }
 }
 
+/* Arm or cancel the self-destruct sequence. */
 void switch_destruct(int usn)
 {
-    struct ship *shp;
-    struct cargo *crg;
+    struct ship *shp;  /* ship under consideration */
+    struct cargo *crg;  /* cargo carried by this ship */
 
     shp = &ships[usn];
     crg = &cargoes[usn];
@@ -5658,18 +5845,20 @@ void switch_destruct(int usn)
     }
 }
 
+/* Refresh the help display. */
 void show_help(int usn)
 {
     help_screen(usn);
 }
 
+/* Enter orbit around the chosen planet. */
 void orbit(int usn)
 {
-    int range;
-    long dx;
-    long dy;
-    struct ship *shp;
-    struct player *plr;
+    int range;  /* distance to contact */
+    long dx;  /* horizontal displacement */
+    long dy;  /* vertical displacement */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -5692,6 +5881,7 @@ void orbit(int usn)
     }
 }
 
+/* Select the keyboard handler for the current display. */
 void set_keys(int usn, int mode)
 {
     if (mode != -1) {
@@ -5700,6 +5890,7 @@ void set_keys(int usn, int mode)
     btutrg(channels[usn], 1);
 }
 
+/* Test whether the contact lies within scanner range. */
 int on_scanner(int x, int y)
 {
     if (y < 1 || y > 12) {
@@ -5711,6 +5902,7 @@ int on_scanner(int x, int y)
     return(1);
 }
 
+/* Check the position against the galaxy boundaries. */
 int in_galaxy(int x, int y)
 {
     if (y < 1 || y > 12) {
@@ -5722,10 +5914,11 @@ int in_galaxy(int x, int y)
     return(1);
 }
 
+/* Advance the production cycle for one planet. */
 void grow_planet()
 {
-    int usn;
-    long dead;
+    int usn;  /* player slot index */
+    long dead;  /* death flag */
 
     for (usn = 0; usn < max_players; usn++) {
         if (can_see(usn, usn) && cargoes[usn].workers > 100L && !(ships[usn].crew & CREW_DOCTOR)) {
@@ -5774,9 +5967,10 @@ void grow_planet()
     }
 }
 
+/* Check the planet record during upkeep. */
 void audit_planet(int number)
 {
-    int savusr;
+    int savusr;  /* channel to restore after the call */
 
     savusr = usrnum;
     usrnum = -1;
@@ -5784,6 +5978,7 @@ void audit_planet(int number)
     usrnum = savusr;
 }
 
+/* Locate the player slot for a channel. */
 int find_player(int channel)
 {
     int i;
@@ -5797,12 +5992,13 @@ int find_player(int channel)
     return(0);
 }
 
+/* Resume queued activity on a host status event. */
 void game_status()
 {
-    int command;
-    char key;
-    struct ship *shp;
-    struct player *plr;
+    int command;  /* selected command */
+    char key;  /* lookup or input key */
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
     int i;
 
     me = find_player(usrnum);
@@ -6159,10 +6355,11 @@ void game_status()
     }
 }
 
+/* Rebuild the sector scan for the captain. */
 void redraw_scan(int usn)
 {
-    struct ship *shp;
-    struct player *plr;
+    struct ship *shp;  /* ship under consideration */
+    struct player *plr;  /* flight state for this slot */
 
     shp = &ships[usn];
     plr = &players[usn];
@@ -6181,6 +6378,7 @@ void redraw_scan(int usn)
     }
 }
 
+/* Release bases held by the departing owner. */
 void abandon_bases(int usn)
 {
     int i;
@@ -6209,9 +6407,10 @@ void abandon_bases(int usn)
     }
 }
 
+/* Ask which planet should issue a trading pass. */
 void ask_pass(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -6221,9 +6420,10 @@ void ask_pass(int usn)
     }
 }
 
+/* Collect the password for the trading pass. */
 void ask_pass_password(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (plr->inmode == IN_NONE) {
@@ -6240,9 +6440,10 @@ void ask_pass_password(int usn)
     }
 }
 
+/* Issue a trading pass for the selected planet. */
 void grant_pass(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     if (!sameas(planets[plr->orbit].passwd, queues[usn].passwd)) {
@@ -6254,9 +6455,10 @@ void grant_pass(int usn)
     add_message(line, usn);
 }
 
+/* Toggle the base shields setting. */
 void switch_base_shields(int usn)
 {
-    struct player *plr;
+    struct player *plr;  /* flight state for this slot */
 
     plr = &players[usn];
     planets[plr->orbit].down ^= 0x1;
@@ -6265,10 +6467,11 @@ void switch_base_shields(int usn)
     add_message(line, usn);
 }
 
+/* Resolve an attack against base defenses. */
 void attack_base(int usn)
 {
-    struct player *plr;
-    struct cargo *crg;
+    struct player *plr;  /* flight state for this slot */
+    struct cargo *crg;  /* cargo carried by this ship */
 
     plr = &players[usn];
     crg = &cargoes[usn];
@@ -6299,6 +6502,7 @@ void attack_base(int usn)
     }
 }
 
+/* Assign a free slot to a waiting captain. */
 void seat_player()
 {
     int i;
@@ -6313,6 +6517,7 @@ void seat_player()
     }
 }
 
+/* Find the first ship available to the account. */
 int first_ship()
 {
     int i;
@@ -6325,10 +6530,11 @@ int first_ship()
     return(-1);
 }
 
+/* Count the bases belonging to the captain. */
 int count_bases(int usn)
 {
     int i;
-    int count;
+    int count;  /* number of entries */
 
     for (i = 0, count = 0; i < num_planets; i++) {
         if (sameas(planets[i].owner, uacoff(channels[usn]))) {
@@ -6338,6 +6544,7 @@ int count_bases(int usn)
     return(count);
 }
 
+/* Compact the waiting list after a departure. */
 void close_ranks()
 {
     int i;
@@ -6353,6 +6560,7 @@ void close_ranks()
     }
 }
 
+/* Return the number of captains waiting. */
 int queue_length()
 {
     int i;
@@ -6366,6 +6574,7 @@ int queue_length()
     return(6);
 }
 
+/* Invite a waiting captain into the game. */
 void call_waiting()
 {
     int i;
@@ -6386,6 +6595,7 @@ void call_waiting()
     }
 }
 
+/* Remove the channel from the waiting list. */
 void leave_queue(int channel)
 {
     int i;
@@ -6400,9 +6610,10 @@ void leave_queue(int channel)
     }
 }
 
+/* Notify a waiting captain that a place is available. */
 void page_waiting(int place)
 {
-    int last;
+    int last;  /* previous position */
 
     last = queue_length() - 1;
     if (wait_queue[place] == -1) {
@@ -6422,6 +6633,7 @@ void page_waiting(int place)
     }
 }
 
+/* Display the waiting list. */
 void show_queue()
 {
     int i;
@@ -6439,6 +6651,7 @@ void show_queue()
     }
 }
 
+/* Return the module state assigned by the host. */
 int our_state()
 {
     return(our_number);

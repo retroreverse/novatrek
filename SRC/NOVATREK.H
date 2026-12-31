@@ -192,145 +192,145 @@
 #define CMD_ATTACK      86
 
 struct shpcls {                     /* ship class, from DPINOVA.MSG          */
-     char name[12];
-     long price;
+     char name[12];  /* +0x00 model name */
+     long price;  /* +0x0C shipyard purchase price */
      int shields;                   /* most shields                          */
      int phasers;                   /* phaser strength                       */
      int cloak;                     /* 1=has a cloaking device               */
      int damage;                    /* damage control                        */
      int warp;                      /* top speed                             */
-     int missiles;
-     int torps;
-     int decoys;
-     int workers;
-     int lasers;
-     int bombs;
+     int missiles;  /* +0x1A missile inventory */
+     int torps;  /* +0x1C torpedoes in stock */
+     int decoys;  /* +0x1E decoy inventory */
+     int workers;  /* +0x20 available workforce */
+     int lasers;  /* +0x22 laser inventory */
+     int bombs;  /* +0x24 bomb inventory */
      int accel;                     /* acceleration                          */
      int tract;                     /* tractor strength                      */
-     int pods;
+     int pods;  /* +0x2A energy pods */
      int pdms;                      /* planetary defence missiles            */
      int crew;                      /* crew bits, as in struct ship          */
 };
 
 struct ship {                       /* DPINOVA1.DAT                          */
-     char key[SHKSIZ];
-     int heading;
-     int class;
-     int shields;
-     int spare1;
-     int spare2;
+     char key[SHKSIZ];  /* +0x00 account name and ship number */
+     int heading;  /* +0x22 course in degrees */
+     int class;  /* +0x24 ship class index */
+     int shields;  /* +0x26 shield strength */
+     int spare1;  /* +0x28 reserved for record layout */
+     int spare2;  /* +0x2A reserved for record layout */
      int phasers;                   /* phaser charge                         */
-     int damage;
-     int warp;
-     int torps;
-     int missiles;
-     int decoys;
-     int flags;
+     int damage;  /* +0x2E damage sustained */
+     int warp;  /* +0x30 warp speed */
+     int torps;  /* +0x32 torpedoes in stock */
+     int missiles;  /* +0x34 missile inventory */
+     int decoys;  /* +0x36 decoy inventory */
+     int flags;  /* +0x38 status bits */
      int secx;                      /* sector                                */
-     int secy;
+     int secy;  /* +0x3C sector row */
      int ypos;                      /* position in the sector                */
-     int xpos;
+     int xpos;  /* +0x40 horizontal position within the sector */
      int broken;                    /* 1=shields out of order                */
-     int crew;
-     int energy;
+     int crew;  /* +0x44 specialist flags */
+     int energy;  /* +0x46 remaining energy */
      int pods;                      /* energy pods                           */
 };
 
 struct cargo {                      /* DPINOVA2.DAT                          */
-     char key[SHKSIZ];
-     long workers;
-     int lasers;
-     int bombs;
+     char key[SHKSIZ];  /* +0x00 account name and ship number */
+     long workers;  /* +0x22 available workforce */
+     int lasers;  /* +0x26 laser inventory */
+     int bombs;  /* +0x28 bomb inventory */
      int focus;                     /* phaser focus                          */
      int fuse;                      /* self-destruct countdown               */
-     int pdms;
-     int spare;
+     int pdms;  /* +0x2E planetary defense missiles */
+     int spare;  /* +0x30 reserved for record layout */
 };
 
 struct bank {                       /* DPINOVA3.DAT                          */
-     char userid[30];
-     long score;
-     unsigned long dolcar;
+     char userid[30];  /* +0x00 BBS account name */
+     long score;  /* +0x1E points earned */
+     unsigned long dolcar;  /* +0x22 available funds */
      int ships[NSHIPS];             /* class of each ship, -1=none           */
 };
 
 struct planet {                     /* DPINOVA4.DAT                          */
-     char name[NAMLEN];
-     char owner[30];
-     char passwd[NAMLEN];
-     unsigned long dolcar;
-     unsigned long workers;
-     int number;
-     int lasers;
-     int missiles;
-     int torps;
-     int decoys;
-     int secx;
-     int secy;
-     int ypos;
-     int xpos;
-     int spare1;
-     int tax;
-     int shields;
+     char name[NAMLEN];  /* +0x00 display name */
+     char owner[30];  /* +0x0A owner identifier */
+     char passwd[NAMLEN];  /* +0x28 access password */
+     unsigned long dolcar;  /* +0x32 available funds */
+     unsigned long workers;  /* +0x36 available workforce */
+     int number;  /* +0x3A record number */
+     int lasers;  /* +0x3C laser inventory */
+     int missiles;  /* +0x3E missile inventory */
+     int torps;  /* +0x40 torpedoes in stock */
+     int decoys;  /* +0x42 decoy inventory */
+     int secx;  /* +0x44 sector column */
+     int secy;  /* +0x46 sector row */
+     int ypos;  /* +0x48 vertical position within the sector */
+     int xpos;  /* +0x4A horizontal position within the sector */
+     int spare1;  /* +0x4C reserved for record layout */
+     int tax;  /* +0x4E local tax rate */
+     int shields;  /* +0x50 shield strength */
      int type;                      /* 0=planet 1=starbase 2=home base       */
-     int pods;
-     int growing;
+     int pods;  /* +0x54 energy pods */
+     int growing;  /* +0x56 growth status */
      int down;                      /* 1=shields are down                    */
-     int pdms;
-     int bombs;
-     int spare2;
+     int pdms;  /* +0x5A planetary defense missiles */
+     int bombs;  /* +0x5C bomb inventory */
+     int spare2;  /* +0x5E reserved for record layout */
 };
 
 struct player {                     /* what each captain is doing            */
      char input[68];                /* text typed at the prompt              */
-     char dmgtxt[10];
-     char key;
-     char orbkey;
+     char dmgtxt[10];  /* +0x44 damage description */
+     char key;  /* +0x4E flight command key */
+     char orbkey;  /* +0x4F orbit command key */
      unsigned long limit;           /* largest amount that can be entered    */
-     int timers[10];
+     int timers[10];  /* +0x54 action countdowns */
      int bases[6];                  /* planets in this sector                */
      int cmdq[12];                  /* queued commands                       */
      int hits[6];                   /* shields hit already                   */
-     int inmode;
-     int cmd;
-     int maxlen;
-     int newwarp;
-     int accel;
-     int newhead;
-     int scanx;
-     int scany;
-     int view;
-     int lockreq;
-     int scanreq;
+     int inmode;  /* +0x98 expected input format */
+     int cmd;  /* +0x9A pending command */
+     int maxlen;  /* +0x9C input length limit */
+     int newwarp;  /* +0x9E requested speed */
+     int accel;  /* +0xA0 change in speed per tick */
+     int newhead;  /* +0xA2 requested course */
+     int scanx;  /* +0xA4 scanner column */
+     int scany;  /* +0xA6 scanner row */
+     int view;  /* +0xA8 scanner mode */
+     int lockreq;  /* +0xAA pending lock request */
+     int scanreq;  /* +0xAC pending scan request */
      int lock;                      /* ship that is locked on, -1=none       */
-     int target;
-     int trackee;
+     int target;  /* +0xB0 selected target */
+     int trackee;  /* +0xB2 contact being followed */
      int owner;                     /* who launched this weapon              */
-     int chgpln;
-     int chgx;
-     int chgy;
-     int orbit;
-     int orbslot;
-     int flags;
+     int chgpln;  /* +0xB6 planet selected for relocation */
+     int chgx;  /* +0xB8 destination column */
+     int chgy;  /* +0xBA destination row */
+     int orbit;  /* +0xBC orbital target */
+     int orbslot;  /* +0xBE orbital position */
+     int flags;  /* +0xC0 status bits */
      int model;                     /* class on show at the ship yard        */
-     int spare;
-     int shipno;
-     int overlap;
-     int ncmds;
-     int nlines;
-     int handler;
-     int panel;
-     int lastmsg;
-     int dspflg;
-     FILE *story;
+     int spare;  /* +0xC4 reserved for record layout */
+     int shipno;  /* +0xC6 ship number within the account */
+     int overlap;  /* +0xC8 overlapping contacts */
+     int ncmds;  /* +0xCA commands waiting to run */
+     int nlines;  /* +0xCC lines waiting to display */
+     int handler;  /* +0xCE active keyboard mode */
+     int panel;  /* +0xD0 selected instrument panel */
+     int lastmsg;  /* +0xD2 last message index */
+     int dspflg;  /* +0xD4 display flags */
+     FILE *story;  /* +0xD6 open story file */
 };
 
 struct msgque {                     /* messages waiting for a captain        */
-     char msg[NMSGS][MSGLEN];
-     char prompt[MSGLEN];
-     char passwd[NAMLEN];
-     int next;
-     int count;
+     char msg[NMSGS][MSGLEN];  /* +0x00 queued message text */
+     char prompt[MSGLEN];  /* +0x500 input prompt */
+     char passwd[NAMLEN];  /* +0x550 access password */
+     int next;  /* +0x55A next entry index */
+     int count;  /* +0x55C number of entries */
 };
 
 int valid_code(char *text);
