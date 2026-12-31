@@ -10,11 +10,11 @@ Unified MajorBBS / Worldgroup source repository (DOS + NT + support utilities).
 | **DLL / Binary ID(s)** | `DPINOVA.DLL` |
 | **Version(s)** | 1.10 |
 | **DOS Platform** | Yes (BC++ 3.1 NE16) |
-| **NT Platform** | No |
+| **NT Platform** | Yes (BC++ 5.0 PE32 port) |
 | **DOS Byte-Exact** | Whole-DLL Exact |
-| **NT Byte-Exact** | N/A |
+| **NT Byte-Exact** | N/A (Clean NT Port) |
 | **Humanization** | Full (terse comments) |
-| **Source Unification** | Single-platform clean repository |
+| **Source Unification** | Unified single-source DOS + NT repository |
 | **Support Utilities** | None |
 
 ## Build & Verification

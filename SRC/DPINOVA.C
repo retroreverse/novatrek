@@ -8,13 +8,20 @@
 
 #include "gcomm.h"
 #include "majorbbs.h"
+#ifdef GCWINNT
+#include <stdlib.h>
+#endif
 #include "dos.h"
 #include "math.h"
 #include "filexfer.h"
 #include "dpinova.h"
 #include "novatrek.h"
 
+#ifdef GCWINNT
+HMCVFILE catalog;                   /* DPINOVA.MCV                           */
+#else
 FILE *catalog;                      /* DPINOVA.MCV                           */
+#endif
 BTVFILE *ship_file;                 /* DPINOVA1.DAT                          */
 BTVFILE *cargo_file;                /* DPINOVA2.DAT                          */
 BTVFILE *bank_file;                 /* DPINOVA3.DAT                          */
@@ -51,7 +58,11 @@ int comm_price;  /* cost per communications officer */
 int bomb_price;  /* cost per bomb */
 int pdm_price;  /* cost per planetary defense missile */
 int wait_queue[NQUEUE];  /* channels awaiting a free flight slot */
+#ifdef GCWINNT
+int wait_ticks[NQUEUE];  /* wait counters for queued channels */
+#else
 int wait_ticks[NQUEUE-1];  /* wait counters for queued channels */
+#endif
 char line[120];  /* text buffer */
 int num_planets;  /* number of active planets */
 int max_bases;  /* configured limit for bases */
@@ -78,7 +89,11 @@ int demo=0;                         /* 1=not activated                       */
 int seed=3569;  /* pseudorandom generator state */
 
 /* Load ship classes, open the record files and register NovaTrek. */
+#ifdef GCWINNT
+void EXPORT init__dpinova(void)
+#else
 void init__dpinova()
+#endif
 {
     int msgnum;  /* message catalog index */
     int i;
@@ -276,10 +291,10 @@ void leave_galaxy(int usn)
 {
     int taken;  /* occupancy flag */
 
-    if (our_state() == user[usrnum].state) {
+    if (our_state() == USR(usrnum)->state) {
         close_story(usn);
         btutrg(usrnum, 0);
-        if (user[usrnum].substt == ST_PLAY) {
+        if (USR(usrnum)->substt == ST_PLAY) {
             sprintf(line, "Ship %s just warped out of this galaxy!", spr("%c", usn + 'A'));
             broadcast(line, usn);
             taken = sector_taken(usn, ships[usn].secx, ships[usn].secy);
@@ -687,7 +702,7 @@ void enter_game(int usn)
     prompt("", usn);
     plr->flags &= ~PF_NOPANEL;
     set_keys(usn, KEYS_SHIP);
-    user[channels[usn]].substt = ST_PLAY;
+    USR(channels[usn])->substt = ST_PLAY;
 }
 
 /* Draw a bounded random integer. */
@@ -699,11 +714,18 @@ int random_to(int limit)
 /* Draw a random long integer. */
 long random_long(unsigned long limit)
 {
+#ifdef GCWINNT
+    struct time t;
+
+    gettime(&t);
+    seed = seed + seed * (t.ti_sec + 1) * (t.ti_hund + 1) + t.ti_hund;
+#else
     union REGS regs;  /* DOS interrupt registers */
 
     regs.h.ah = 0x2C;
     int86(0x21, &regs, &regs);
     seed = seed + seed * (regs.h.dh + 1) * (regs.h.dl + 1) + regs.h.dl;
+#endif
     return(abs(seed) % limit + 1);
 }
 
@@ -2351,7 +2373,7 @@ void check_ship(int attacker, int usn)
                     delbtv();
                     show_text(DEAD, usn);
                     btutrg(channels[usn], 0);
-                    user[channels[usn]].substt = ST_RETURN;
+                    USR(channels[usn])->substt = ST_RETURN;
                     taken = sector_taken(usn, players[usn].scanx, players[usn].scany);
                     if (taken == 0 && in_galaxy(x, y)) {
                         set_color(2, 0);
@@ -2592,7 +2614,7 @@ void list_players(int usn)
     put_at(4, 3, "--------------- ----");
     set_color(6, 0);
     for (i = 0, row = 0; i < nterms; i++) {
-        if (user[i].class != ONLINE && user[i].class != VACANT && user[i].class != SUPIPG && our_state() == user[i].state && user[i].substt == ST_PLAY) {
+        if (USRCLS(i) != ONLINE && USRCLS(i) != VACANT && USRCLS(i) != SUPIPG && our_state() == USR(i)->state && USR(i)->substt == ST_PLAY) {
             sprintf(line, "\x1b[0;1;36m%-18.18s ", uacoff(i));
             strcat(line, spr("\x1b[37m%c\x1b[0m", find_player(i) + 'A'));
             put_at(row + 5, 3, line);
@@ -2934,12 +2956,12 @@ int can_see(int usn, int target)
     struct ship *shp;  /* ship under consideration */
 
     if (usn >= 0 && players[usn].flags & PF_INGAME && (usn >= max_players || channels[usn] != -1) && (target >= max_players || target == -1 || channels[target] != -1)) {
-        if (target == -1 && usn < max_players && our_state() == user[channels[usn]].state && user[channels[usn]].substt == ST_PLAY) {
+        if (target == -1 && usn < max_players && our_state() == USR(channels[usn])->state && USR(channels[usn])->substt == ST_PLAY) {
             return(1);
         }
         if (target != -1) {
             shp = &ships[target];
-            if (shp->secx == ships[usn].secx && shp->secy == ships[usn].secy && (usn >= max_players || our_state() == user[channels[usn]].state && user[channels[usn]].substt == ST_PLAY)) {
+            if (shp->secx == ships[usn].secx && shp->secy == ships[usn].secy && (usn >= max_players || our_state() == USR(channels[usn])->state && USR(channels[usn])->substt == ST_PLAY)) {
                 return(1);
             }
         }
@@ -3375,7 +3397,7 @@ int is_sysop(int usn)
     if (sameas(cap->userid, "Sysop")) {
         return(1);
     }
-    return(gen_haskey(syskey, channels[usn], &user[channels[usn]]));
+    return(gen_haskey(syskey, channels[usn], USR(channels[usn])));
 }
 
 /* Send the pending text to the captain. */
@@ -3554,12 +3576,12 @@ void show_story(int usn)
 {
     close_story(usn);
     if ((players[usn].story = fopen("swigal.txt", "rb")) != NULL) {
-        user[channels[usn]].substt = ST_STORY;
+        USR(channels[usn])->substt = ST_STORY;
         players[usn].nlines = 0;
         btuinj(channels[usn], CYCLE);
     } else {
         show_text(ENDGA, usn);
-        user[channels[usn]].substt = ST_RETURN;
+        USR(channels[usn])->substt = ST_RETURN;
     }
 }
 
@@ -3581,7 +3603,7 @@ void read_story(int usn)
         if ((ch = fgetc(players[usn].story)) == EOF) {
             close_story(usn);
             show_text(ENDGA, usn);
-            user[channels[usn]].substt = ST_RETURN;
+            USR(channels[usn])->substt = ST_RETURN;
         } else {
             if (ch != 10) {
                 prf("%c", ch);
@@ -3591,7 +3613,7 @@ void read_story(int usn)
                 players[usn].nlines++;
                 if (players[usn].nlines == 21) {
                     show_text(PAUSED, usn);
-                    user[channels[usn]].substt = ST_PAUSED;
+                    USR(channels[usn])->substt = ST_PAUSED;
                     return;
                 }
             }
@@ -5974,7 +5996,11 @@ void audit_planet(int number)
 
     savusr = usrnum;
     usrnum = -1;
+#ifdef GCWINNT
+    shocst("NovaTrek", "Working on planet %d, at %d,%d", number, planets[number].secx, planets[number].secy);
+#else
     shocst(1, "Working on planet %d, at %d,%d", number, planets[number].secx, planets[number].secy);
+#endif
     usrnum = savusr;
 }
 
@@ -6619,7 +6645,7 @@ void page_waiting(int place)
     if (wait_queue[place] == -1) {
         wait_ticks[place] = -1;
         close_ranks();
-    } else if (user[wait_queue[place]].flags & NOINJO) {
+    } else if (USR(wait_queue[place])->flags & NOINJO) {
         wait_queue[last] = wait_queue[place];
         wait_ticks[last] = -1;
         wait_queue[place] = -1;

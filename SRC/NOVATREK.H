@@ -212,46 +212,57 @@ struct shpcls {                     /* ship class, from DPINOVA.MSG          */
      int crew;                      /* crew bits, as in struct ship          */
 };
 
+#ifdef GCWINNT
+typedef short BTVINT;
+#define USR(n)           (usroff(n))
+#define USRCLS(n)        (usroff(n)->usrcls)
+#pragma pack(push, 1)
+#else
+typedef int BTVINT;
+#define USR(n)           (&user[n])
+#define USRCLS(n)        (user[n].class)
+#endif
+
 struct ship {                       /* DPINOVA1.DAT                          */
      char key[SHKSIZ];  /* +0x00 account name and ship number */
-     int heading;  /* +0x22 course in degrees */
-     int class;  /* +0x24 ship class index */
-     int shields;  /* +0x26 shield strength */
-     int spare1;  /* +0x28 reserved for record layout */
-     int spare2;  /* +0x2A reserved for record layout */
-     int phasers;                   /* phaser charge                         */
-     int damage;  /* +0x2E damage sustained */
-     int warp;  /* +0x30 warp speed */
-     int torps;  /* +0x32 torpedoes in stock */
-     int missiles;  /* +0x34 missile inventory */
-     int decoys;  /* +0x36 decoy inventory */
-     int flags;  /* +0x38 status bits */
-     int secx;                      /* sector                                */
-     int secy;  /* +0x3C sector row */
-     int ypos;                      /* position in the sector                */
-     int xpos;  /* +0x40 horizontal position within the sector */
-     int broken;                    /* 1=shields out of order                */
-     int crew;  /* +0x44 specialist flags */
-     int energy;  /* +0x46 remaining energy */
-     int pods;                      /* energy pods                           */
+     BTVINT heading;  /* +0x22 course in degrees */
+     BTVINT class;  /* +0x24 ship class index */
+     BTVINT shields;  /* +0x26 shield strength */
+     BTVINT spare1;  /* +0x28 reserved for record layout */
+     BTVINT spare2;  /* +0x2A reserved for record layout */
+     BTVINT phasers;                   /* phaser charge                         */
+     BTVINT damage;  /* +0x2E damage sustained */
+     BTVINT warp;  /* +0x30 warp speed */
+     BTVINT torps;  /* +0x32 torpedoes in stock */
+     BTVINT missiles;  /* +0x34 missile inventory */
+     BTVINT decoys;  /* +0x36 decoy inventory */
+     BTVINT flags;  /* +0x38 status bits */
+     BTVINT secx;                      /* sector                                */
+     BTVINT secy;  /* +0x3C sector row */
+     BTVINT ypos;                      /* position in the sector                */
+     BTVINT xpos;  /* +0x40 horizontal position within the sector */
+     BTVINT broken;                    /* 1=shields out of order                */
+     BTVINT crew;  /* +0x44 specialist flags */
+     BTVINT energy;  /* +0x46 remaining energy */
+     BTVINT pods;                      /* energy pods                           */
 };
 
 struct cargo {                      /* DPINOVA2.DAT                          */
      char key[SHKSIZ];  /* +0x00 account name and ship number */
      long workers;  /* +0x22 available workforce */
-     int lasers;  /* +0x26 laser inventory */
-     int bombs;  /* +0x28 bomb inventory */
-     int focus;                     /* phaser focus                          */
-     int fuse;                      /* self-destruct countdown               */
-     int pdms;  /* +0x2E planetary defense missiles */
-     int spare;  /* +0x30 reserved for record layout */
+     BTVINT lasers;  /* +0x26 laser inventory */
+     BTVINT bombs;  /* +0x28 bomb inventory */
+     BTVINT focus;                     /* phaser focus                          */
+     BTVINT fuse;                      /* self-destruct countdown               */
+     BTVINT pdms;  /* +0x2E planetary defense missiles */
+     BTVINT spare;  /* +0x30 reserved for record layout */
 };
 
 struct bank {                       /* DPINOVA3.DAT                          */
      char userid[30];  /* +0x00 BBS account name */
      long score;  /* +0x1E points earned */
      unsigned long dolcar;  /* +0x22 available funds */
-     int ships[NSHIPS];             /* class of each ship, -1=none           */
+     BTVINT ships[NSHIPS];             /* class of each ship, -1=none           */
 };
 
 struct planet {                     /* DPINOVA4.DAT                          */
@@ -260,26 +271,40 @@ struct planet {                     /* DPINOVA4.DAT                          */
      char passwd[NAMLEN];  /* +0x28 access password */
      unsigned long dolcar;  /* +0x32 available funds */
      unsigned long workers;  /* +0x36 available workforce */
-     int number;  /* +0x3A record number */
-     int lasers;  /* +0x3C laser inventory */
-     int missiles;  /* +0x3E missile inventory */
-     int torps;  /* +0x40 torpedoes in stock */
-     int decoys;  /* +0x42 decoy inventory */
-     int secx;  /* +0x44 sector column */
-     int secy;  /* +0x46 sector row */
-     int ypos;  /* +0x48 vertical position within the sector */
-     int xpos;  /* +0x4A horizontal position within the sector */
-     int spare1;  /* +0x4C reserved for record layout */
-     int tax;  /* +0x4E local tax rate */
-     int shields;  /* +0x50 shield strength */
-     int type;                      /* 0=planet 1=starbase 2=home base       */
-     int pods;  /* +0x54 energy pods */
-     int growing;  /* +0x56 growth status */
-     int down;                      /* 1=shields are down                    */
-     int pdms;  /* +0x5A planetary defense missiles */
-     int bombs;  /* +0x5C bomb inventory */
-     int spare2;  /* +0x5E reserved for record layout */
+     BTVINT number;  /* +0x3A record number */
+     BTVINT lasers;  /* +0x3C laser inventory */
+     BTVINT missiles;  /* +0x3E missile inventory */
+     BTVINT torps;  /* +0x40 torpedoes in stock */
+     BTVINT decoys;  /* +0x42 decoy inventory */
+     BTVINT secx;  /* +0x44 sector column */
+     BTVINT secy;  /* +0x46 sector row */
+     BTVINT ypos;  /* +0x48 vertical position within the sector */
+     BTVINT xpos;  /* +0x4A horizontal position within the sector */
+     BTVINT spare1;  /* +0x4C reserved for record layout */
+     BTVINT tax;  /* +0x4E local tax rate */
+     BTVINT shields;  /* +0x50 shield strength */
+     BTVINT type;                      /* 0=planet 1=starbase 2=home base       */
+     BTVINT pods;  /* +0x54 energy pods */
+     BTVINT growing;  /* +0x56 growth status */
+     BTVINT down;                      /* 1=shields are down                    */
+     BTVINT pdms;  /* +0x5A planetary defense missiles */
+     BTVINT bombs;  /* +0x5C bomb inventory */
+     BTVINT spare2;  /* +0x5E reserved for record layout */
 };
+
+#ifdef GCWINNT
+#pragma pack(pop)
+DFAFILE *opnbtv(char *fn, int sz);
+void setbtv(DFAFILE *fp);
+void clsbtv(DFAFILE *fp);
+void insbtv(void *buf);
+void updbtv(void *buf);
+void delbtv(void);
+long absbtv(void);
+void gabbtv(void *buf, long pos, int key);
+int obtbtv(void *recptr, void *key, int keynum, int obtopt);
+int qnpbtv(int getopt);
+#endif
 
 struct player {                     /* what each captain is doing            */
      char input[68];                /* text typed at the prompt              */
@@ -335,7 +360,11 @@ struct msgque {                     /* messages waiting for a captain        */
 
 int valid_code(char *text);
 
+#ifdef GCWINNT
+void EXPORT init__dpinova(void);
+#else
 void init__dpinova(void);
+#endif
 void hangup(void);
 void leave_galaxy(int usn);
 void shutdown_game(void);

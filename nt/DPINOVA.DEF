@@ -1,0 +1,3 @@
+LIBRARY DPINOVA
+EXPORTS
+    _init__dpinova @1
